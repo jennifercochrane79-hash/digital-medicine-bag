@@ -53,10 +53,10 @@ footer{border-top:1px solid #b77b55;padding-top:14px;margin-top:24px}
 nav{display:grid;grid-template-columns:1fr 1fr}nav button{font-size:15px;padding:10px 3px}
 header:before{inset:0 0 auto;height:122px;mask-image:linear-gradient(black 65%,transparent)}
 .wrap{padding:115px 0 18px}h2{font-size:1.7em}body{font-size:16px}}
-</style></head>
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}#options label{padding:9px 0;border-bottom:1px solid #eee}#options label:has(:disabled){color:#596660}#qr{max-width:100%}#openLink{display:block}#openLink[hidden]{display:none}</style></head>
 <body>
 <header><div class="wrap"><h1>Digital Medicine Bag</h1>My information. My identity. My care.</div></header>
-<main>
+<main><section id="reader" hidden style="margin-top:20px"></section>
 <section id="signed-out" class="box" style="margin-top:24px">
 <h2>Prepare for a visit</h2>
 <p>Review a demo record, choose what to discuss and share a clinical summary. Use fictional information only.</p>
@@ -91,23 +91,29 @@ header:before{inset:0 0 auto;height:122px;mask-image:linear-gradient(black 65%,t
 <div class="box"><h3>Support I’d like to discuss</h3><div class="checks" id="supports"></div>
 <label>Other preferences<input type="text" maxlength="200"></label></div>
 </form>
-<aside><div class="box aqua"><h3>Your choices</h3>These details stay on this page. They appear under My questions and are excluded from the health link. Refreshing or signing out clears them.</div>
+<aside><div class="box aqua"><h3>Your choices</h3>Only the categories you select under Share are added to the clinical summary. Refreshing clears your form. Existing links stay active.</div>
 <div class="box copper"><span class="eyebrow">Future feature</span><h3>Beyond my care</h3>For each project, you could decide whether to take part and whether to include a community connection. No consent is collected here.</div>
 <button class="primary" data-go="2">Review my choices</button>
 <button id="clear">Clear care choices</button><p id="notice" role="status"></p></aside></div></div>
 <div class="page" hidden>
-<h2>My questions</h2><p>Use this list during your visit. It stays on this page and clears when you refresh or sign out.</p>
+<h2>My questions</h2><p>Use this list during your visit. Choose what to include under Share. Refreshing or signing out clears this list, but does not revoke links.</p>
 <div class="box"><h3>Questions about my record</h3><ul id="questions"></ul><button data-go="0">Edit my review</button></div>
 <div class="box aqua"><h3>What I chose to tell my care team</h3><ul id="preferences"></ul><button data-go="1">Edit care choices</button></div>
 </div>
 <div class="page" hidden><h2>Share my clinical summary</h2>
 <div class="box"><h3>What’s included?</h3>
-<p>The link includes the full sandbox patient record resource and the entries retrieved for the sections below. They may contain more detail than the screen shows. Your review, identity form and discussion list are excluded.</p>
+<p>The link includes the full sandbox patient record resource and the entries retrieved for the sections below. They may contain more detail than the screen shows. These records may already contain identity information. The options below control only what you add in this app.</p>
 <ul id="counts"></ul></div>
+<div class="box"><h3>What would you like to add?</h3>
+<p>Leave all boxes unchecked to share only the clinical record. Add information in My summary or Identity &amp; care to enable more options.</p>
+<div id="options"></div><button id="only">Clinical record only</button>
+<p><small>These choices apply to one link. They do not give permission for research or other secondary uses. Check free text for details you prefer to keep private.</small></p></div>
+<div class="box aqua"><h3>Preview what I’m sharing</h3>
+<div id="preview" aria-live="polite"></div></div>
 <div class="box copper"><h3>SMART Health Link</h3>
 <p>For synthetic data only. Creating a link uploads an encrypted summary to a public demo service. Anyone with the link or QR code can read it. Signing out does not revoke it.</p>
 <button id="share"><svg aria-hidden="true" width="33" height="36" viewBox="0 0 40 44" style="vertical-align:middle;margin-right:9px"><path d="M15 12 10 4Q15 1 20 5Q26 1 30 4L25 12C26 17 37 21 35 33Q34 41 20 41T5 33C3 21 14 17 15 12Z" fill="#ae542c" stroke="#fff4d5" stroke-width="2"/><path d="M13 12H27M14 15H26M26 13Q39 7 35 15L29 16L37 21" fill="none" stroke="#ffdfa4" stroke-width="2" stroke-linecap="round"/><path d="M6 27Q20 32 34 27L34 32Q20 37 6 32Z" fill="#6aead9"/><circle cx="20" cy="30" r="4" fill="#05695e" stroke="#fff4d5"/></svg>Create health link</button><p role="status" id="share-status"></p>
-<textarea aria-label="Health link" id="share-link" hidden readonly></textarea><div id="qr" aria-label="QR code"></div></div></div>
+<a id="openLink" hidden target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open recipient view ↗</a><button id="again" hidden>Start a new link</button><textarea aria-label="Health link" id="share-link" hidden readonly></textarea><div id="qr" aria-label="QR code"></div></div></div>
 <footer><a href="./" id="sign-out">Sign out</a><small>Demo only · Synthetic data</small>
 <p>Like pollen carried between fireweed blossoms, health information should benefit the communities it comes from.</p></footer>
 </section></main><script>
@@ -119,6 +125,7 @@ function openPage(i){
   pages.forEach((p,j)=>{p.hidden=i!==j;tabs[j].removeAttribute('aria-current')});
   tabs[i].setAttribute('aria-current','page');
   if(i===2) buildQuestions();
+  if(i===3) previewLink();
   tabs[i].focus({preventScroll:true});
   window.scrollTo(0,0);
 }
@@ -184,14 +191,8 @@ function showSummary(data){
   el('signed-out').hidden=true;el('record').hidden=false;
   const patient=data.patient;
   el('identity').textContent=formatName(patient)+' · Birth date '+(patient.birthDate||'not recorded');
-  const sections=[
-    ['problems','Health conditions','Condition',r=>[codeText(r.code),codeText(r.clinicalStatus)]],
-    ['allergies','Allergies and intolerances','AllergyIntolerance',r=>[codeText(r.code),codeText(r.clinicalStatus),...(r.reaction||[]).flatMap(a=>(a.manifestation||[]).map(codeText))]],
-    ['medications','Medication orders','MedicationRequest',r=>[medicationName(r),r.status,r.dosageInstruction?.[0]?.text]],
-    ['immunizations','Immunizations','Immunization',r=>[codeText(r.vaccineCode),r.status,r.occurrenceDateTime?.slice(0,10)]],
-    ['results','My test results and measurements','Observation',r=>[resultLine(r),r.status,r.effectiveDateTime?.slice(0,10)]]
-  ];
-  for(const [key,title,type,format] of sections){
+  for(const [key,title,type,format] of clinicalSections()){
+
     const items=data[key],failed=unavailable.has(type);
     const panel=addNode(el('lists'),'details','');
     panel.open=items.length<=4||key==='problems';
@@ -240,11 +241,20 @@ function showSummary(data){
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 
 
+function clinicalSections(){ return [
+    ['problems','Health conditions','Condition',r=>[codeText(r.code),codeText(r.clinicalStatus)]],
+    ['allergies','Allergies and intolerances','AllergyIntolerance',r=>[codeText(r.code),codeText(r.clinicalStatus),...(r.reaction||[]).flatMap(a=>(a.manifestation||[]).map(codeText))]],
+    ['medications','Medication orders','MedicationRequest',r=>[medicationName(r),r.status,r.dosageInstruction?.[0]?.text]],
+    ['immunizations','Immunizations','Immunization',r=>[codeText(r.vaccineCode),r.status,r.occurrenceDateTime?.slice(0,10)]],
+    ['results','My test results and measurements','Observation',r=>[resultLine(r),r.status,r.effectiveDateTime?.slice(0,10)]]
+  ];
+}
+
 var params = new URLSearchParams(location.search);
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
     var summary = null;
 
-    if(!window.FHIR) showError(); else FHIR.oauth2.ready()
+    if(location.hash.startsWith('#shlink:/')) receiveLink(); else if(!window.FHIR) showError(); else FHIR.oauth2.ready()
       .then(loadSummary)
       .then(showSummary)
       .catch(function (error) {
@@ -257,11 +267,134 @@ var params = new URLSearchParams(location.search);
       location.href = "./";
     });
 
-    document.getElementById("share").addEventListener("click", function () {
-      this.disabled=true; createHealthLink(summary).catch(function (error) {
-        document.getElementById("share-status").textContent = "Could not create the link. Please retry."; el("share").disabled=false;
-      });
-    });
+// One link, five independent choices. Never serialize the form itself.
+let revision=0;
+const labels=['My record review and feedback','My questions for my healthcare team','First Nations self-identification','Nation and community connections','Cultural care and support preferences'];
+const choices=labels.map((title,i)=>{
+  const label=addNode(el('options'),'label','');
+  const c=addNode(label,'input','');c.type='checkbox';c.autocomplete='off';c.checked=false;
+  label.append(' '+title+' ');addNode(label,'small','');
+  c.onchange=()=>resetLink(false);
+  return c;
+});
+function answers(){
+  const care=el('care');
+  const fields=[...care.querySelectorAll('input[type=text]')];
+  return [
+    [...el('lists').querySelectorAll('select')].filter(s=>s.selectedIndex>0).map(s=>s.dataset.item+' — '+s.value),
+    discussionItems().map(s=>(s.dataset.prompt||s.selectedOptions[0].dataset.prompt)+' '+s.dataset.item),
+    [...care.querySelectorAll('input[type=radio]:checked')].map(s=>s.value),
+    fields.filter(f=>el('connections').contains(f)&&f.value.trim()).map(f=>f.parentElement.textContent+' — '+f.value.trim()),
+    [...care.querySelectorAll('input[type=checkbox]:checked')].map(f=>f.value).concat(fields.filter(f=>!el('connections').contains(f)&&f.value.trim()).map(f=>'Other preferences — '+f.value.trim()))
+  ];
+}
+function makeDocument(){
+  const doc=ipsBundle(structuredClone(summary));
+  const items=[];
+  answers().forEach((lines,i)=>{
+    choices[i].disabled=!lines.length;
+    if(!lines.length)choices[i].checked=false;
+    choices[i].nextElementSibling.textContent=lines.length?'('+lines.length+')':'(nothing entered)';
+    if(choices[i].checked)items.push({linkId:String(i+1),text:labels[i],answer:lines.map(valueString=>({valueString}))});
+  });
+  if(items.length){
+    const subject=doc.entry[0].resource.subject;
+    const form=entry({resourceType:'QuestionnaireResponse',status:'completed',subject,source:subject,authored:doc.timestamp,item:items});
+    doc.entry.push(form);
+    doc.entry[0].resource.section.push({title:'Patient-reported information',entry:[{reference:form.fullUrl}]});
+  }
+  return doc;
+}
+function renderDocument(parent,doc){
+  const resources=doc.entry.map(e=>e.resource);
+  const patient=resources.find(r=>r.resourceType==='Patient');
+  const form=resources.find(r=>r.resourceType==='QuestionnaireResponse');
+  parent.replaceChildren();
+  addNode(parent,'p',formatName(patient)+' · Birth date '+(patient.birthDate||'not recorded'));
+  if(!form)addNode(parent,'p','Clinical record only. No patient-entered information added.');
+  else{
+    addNode(parent,'h3','Patient-reported information');
+    addNode(parent,'p','Provided voluntarily for this visit. Not clinically verified. These comments do not change the medical record.');
+    for(const item of form.item){
+      addNode(parent,'strong',item.text);
+      const list=addNode(parent,'ul','');
+      for(const a of item.answer)addNode(list,'li',a.valueString);
+    }
+  }
+  addNode(parent,'h3','Clinical summary');
+  addNode(parent,'p','This snapshot may be incomplete. Open a section to see its entries.');
+  for(const [,title,type,format] of clinicalSections()){
+    const rows=resources.filter(r=>r.resourceType===type);
+    const panel=addNode(parent,'details','');addNode(panel,'summary',title+' · '+rows.length);
+    const list=addNode(panel,'ul','');
+    if(!rows.length)addNode(list,'li','No entries returned.');
+    for(const r of rows)addNode(list,'li',format(r).filter(Boolean).join(' · ')||'Name not recorded');
+  }
+  const raw=addNode(parent,'details','');addNode(raw,'summary','Full shared data (FHIR)');
+  addNode(raw,'pre',JSON.stringify(doc,null,2));
+}
+let prepared;
+function previewLink(){
+  if(!summary||prepared)return;
+  prepared=makeDocument();
+  renderDocument(el('preview'),prepared);
+}
+function resetLink(clear=true){
+  revision++;prepared=null;
+  if(clear)choices.forEach(c=>c.checked=false);
+  el('preview').replaceChildren();
+  el('share-link').value='';el('share-link').hidden=true;
+  el('openLink').hidden=true;el('openLink').removeAttribute('href');el('again').hidden=true;
+  el('qr').replaceChildren();el('qr').style.display='none';
+  el('share').disabled=!!unavailable.size;
+  if(!unavailable.size)el('share-status').textContent='';
+  if(!pages[3].hidden)previewLink();
+}
+el('only').onclick=el('again').onclick=()=>resetLink();
+el('care').addEventListener('input',()=>resetLink());
+el('lists').addEventListener('change',()=>resetLink());
+el('lists').addEventListener('click',e=>{if(e.target.closest('button'))resetLink()});
+el('care').addEventListener('click',e=>{if(e.target.closest('button'))resetLink()});
+el('clear').addEventListener('click',()=>resetLink());
+el('share').onclick=async()=>{
+  if(!prepared||unavailable.size)return;
+  const version=revision;
+  el('share').disabled=true;
+  try{await createHealthLink(prepared,version)}
+  catch{
+    if(version!==revision)return;
+    el('share-status').textContent=el('share-link').value?'QR unavailable. Use the link instead.':'Could not create a link. Try again.';
+    el('share').disabled=!!el('share-link').value;
+  }
+};
+// Open a scanned demo link without starting a new patient login.
+async function receiveLink(){
+  const reader=el('reader');
+  reader.hidden=false;el('signed-out').hidden=true;
+  reader.textContent='Opening encrypted demo summary…';
+  try{
+    const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const payload=JSON.parse(new TextDecoder().decode(decode(location.hash.slice(9))));
+    const base='https://api.vaxx.link/api/shl/';
+    if(!payload.url.startsWith(base)||!/^[A-Za-z0-9_-]+$/.test(payload.url.slice(base.length)))throw Error();
+    const res=await fetch(payload.url,{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipient:'Digital Medicine Bag demo viewer',embeddedLengthMax:5000000})});
+    if(!res.ok)throw Error();
+    const file=(await res.json()).files[0];
+    let encrypted=file.embedded;
+    if(!encrypted){
+      const url=new URL(file.location);
+      if(url.origin!=='https://api.vaxx.link')throw Error();
+      encrypted=await (await fetch(url,{credentials:'omit',redirect:'error'})).text();
+    }
+    const jose=await import('https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm');
+    const result=await jose.compactDecrypt(encrypted,decode(payload.key),{keyManagementAlgorithms:['dir'],contentEncryptionAlgorithms:['A256GCM']});
+    const doc=JSON.parse(new TextDecoder().decode(result.plaintext));
+    reader.textContent='';
+    addNode(reader,'h2','Shared visit summary');
+    addNode(reader,'p','Synthetic demo · Source not independently verified');
+    renderDocument(addNode(reader,'div','box'),doc);
+  }catch{reader.textContent='This demo link could not be opened. Check your connection or ask for a new link.'}
+}
 
     // The sandbox does not implement Patient/$summary. These reads are the
     // sections of an International Patient Summary, scoped to the signed-in patient.
@@ -290,11 +423,11 @@ var params = new URLSearchParams(location.search);
     // SMART Health Link: encrypt the IPS, host it on the public SHL demo API,
     // then put that short manifest URL in the link. Spec:
     // https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html
-    async function createHealthLink(data) {
+    async function createHealthLink(bundle,version) {
       var status = document.getElementById("share-status");
       status.textContent = "Encrypting the summary…";
       var jose = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
-      var bundle = ipsBundle(data);
+      if(version!==revision)return;
       var keyBytes = crypto.getRandomValues(new Uint8Array(32));
       var key = base64url(keyBytes);
       var token = await new jose.CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
@@ -302,14 +435,14 @@ var params = new URLSearchParams(location.search);
         .encrypt(keyBytes);
 
       status.textContent = "Hosting the encrypted file…";
-      var created = await fetch("https://api.vaxx.link/api/shl", {
+      if(version!==revision)return; var created = await fetch("https://api.vaxx.link/api/shl", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}"
       });
       if (!created.ok) throw new Error("Could not create a health link (" + created.status + ").");
       var shl = await created.json();
-      var uploaded = await fetch("https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file", {
+      if(version!==revision)return; var uploaded = await fetch("https://api.vaxx.link/api/shl/" + encodeURIComponent(shl.id) + "/file", {
         method: "POST",
         headers: {
           "content-type": "application/fhir+json",
@@ -325,12 +458,12 @@ var params = new URLSearchParams(location.search);
         label: "International Patient Summary"
       };
       var shlink = "shlink:/" + base64url(JSON.stringify(payload));
-      var viewer = "https://viewer.tcpdev.org/shlink.html#" + shlink;
+      if(version!==revision)return; var viewer=new URL('index.html',location.href).href+'#'+shlink;
 
       var box = document.getElementById("share-link");
       box.hidden = false;
       box.value = viewer;
-      await drawQr(viewer);
+      el('openLink').href=viewer;el('openLink').hidden=false;el('again').hidden=false;await drawQr(viewer);
       status.textContent = "Scan this code, or copy the link.";
     }
 
@@ -340,8 +473,8 @@ var params = new URLSearchParams(location.search);
       holder.textContent = "";
       new QRCode(holder, {
         text: text,
-        width: 240,
-        height: 240,
+        width: 320,
+        height: 320,
         correctLevel: QRCode.CorrectLevel.L
       });
     }
