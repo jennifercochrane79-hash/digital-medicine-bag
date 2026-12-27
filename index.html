@@ -42,14 +42,14 @@ legend{font-weight:600}fieldset label{display:inline-block;margin-right:15px}
 summary{cursor:pointer;margin:0}summary::marker{color:#a35325}
 ul{list-style:none;padding:0;margin:0}
 li{padding:13px 0;border-top:1px solid #e5ded3;margin-top:10px}
-#record li:has(select){display:grid;grid-template-columns:1fr 185px;align-items:center;gap:12px}
+#record li:has(select){display:grid;grid-template-columns:minmax(0,1fr) 275px;align-items:center;gap:12px}
 #identity{font-weight:650}
 #qr{display:none;background:white;padding:12px;width:fit-content}
 #qr img,#qr canvas{max-width:100%}
 #error,.error{color:#952e23}
 footer{border-top:1px solid #b77b55;padding-top:14px;margin-top:24px}
 #sign-out{float:right}
-@media(max-width:740px){.grid,.checks,#record li:has(select){grid-template-columns:1fr;gap:5px}
+#lists button{display:block;text-align:left;margin-top:6px;background:#edf8f5}#lists button[aria-pressed=true]{background:#006b63;color:white}@media(max-width:740px){.grid,.checks,#record li:has(select){grid-template-columns:1fr;gap:5px}
 nav{display:grid;grid-template-columns:1fr 1fr}nav button{font-size:15px;padding:10px 3px}
 header:before{inset:0 0 auto;height:122px;mask-image:linear-gradient(black 65%,transparent)}
 .wrap{padding:115px 0 18px}h2{font-size:1.7em}body{font-size:16px}}
@@ -68,7 +68,7 @@ header:before{inset:0 0 auto;height:122px;mask-image:linear-gradient(black 65%,t
 <div class="page">
 <h2>My health summary</h2>
 <div class="box aqua"><span class="eyebrow">From the SMART R4 sandbox</span><div id="identity"></div></div>
-<p>Choose “Ask about this” or “May need updating” to add a question for your visit. Your choices won’t change the record.</p>
+<p>Review as much or as little as you like. You can ask questions or point out something that may need updating. Your choices won’t change your record.</p>
 <p><small>First page only for each section. We request 20 entries per section. Some records may be missing or outdated.</small></p>
 <p id="progress" role="status" style="color:#006b63;font-weight:650"></p>
 <div id="lists"></div>
@@ -154,11 +154,16 @@ for(const name of ['Traditional medicines','Plant medicines','Cultural helpers',
   const check=addNode(label,'input','');check.type='checkbox';check.value=name;label.append(' '+name);
 }
 resetCare();
+function discussionItems(){
+  return [...document.querySelectorAll('#lists select, #lists button[aria-pressed="true"]')]
+    .filter(f=>f.dataset.prompt || f.selectedOptions?.[0]?.dataset.prompt);
+}
 function buildQuestions(){
   const q=el('questions'),p=el('preferences');
   q.replaceChildren();p.replaceChildren();
-  for(const field of document.querySelectorAll('#lists select')){
-    if(field.selectedIndex>=2) addNode(q,'li',(field.selectedIndex===2?'Can we discuss this entry? ':'Does this entry need updating? ')+field.dataset.item);
+  for(const field of discussionItems()){
+    const prompt=field.dataset.prompt || field.selectedOptions[0].dataset.prompt;
+    addNode(q,'li',prompt+' '+field.dataset.item);
   }
   if(!q.children.length)addNode(q,'li','No questions yet. Flag an entry in My summary to add one.');
   for(const f of el('care').querySelectorAll('input')){
@@ -184,7 +189,7 @@ function showSummary(data){
     ['allergies','Allergies and intolerances','AllergyIntolerance',r=>[codeText(r.code),codeText(r.clinicalStatus),...(r.reaction||[]).flatMap(a=>(a.manifestation||[]).map(codeText))]],
     ['medications','Medication orders','MedicationRequest',r=>[medicationName(r),r.status,r.dosageInstruction?.[0]?.text]],
     ['immunizations','Immunizations','Immunization',r=>[codeText(r.vaccineCode),r.status,r.occurrenceDateTime?.slice(0,10)]],
-    ['results','Test results and observations','Observation',r=>[resultLine(r),r.status,r.effectiveDateTime?.slice(0,10)]]
+    ['results','My test results and measurements','Observation',r=>[resultLine(r),r.status,r.effectiveDateTime?.slice(0,10)]]
   ];
   for(const [key,title,type,format] of sections){
     const items=data[key],failed=unavailable.has(type);
@@ -192,22 +197,39 @@ function showSummary(data){
     panel.open=items.length<=4||key==='problems';
     const heading=title+' · '+(failed?'Unavailable':items.length);
     addNode(panel,'summary',heading);addNode(el('counts'),'li',heading);
+    if(key==='results') addNode(panel,'p','These results come from your health record. You are not expected to interpret or verify them. If you would like help understanding a result, add it to your questions for your healthcare team.');
     const list=addNode(panel,'ul','');list.id=key;
     if(!items.length)addNode(list,'li',failed?'Could not load this section. Please sign in again to retry.':'No entries returned. The record may be incomplete.');
     for(const item of items){
       const parts=format(item);
       const text=[parts[0]||'Name not recorded',...parts.slice(1)].filter(Boolean).join(' · ');
       const row=addNode(list,'li','');addNode(row,'span',text);
+      if(key==='results'||key==='immunizations'){
+        const ask=addNode(row,'button','＋ Ask my healthcare team about this');
+        ask.dataset.item=title+' — '+text;
+        ask.dataset.prompt=key==='results'?'Can you help me understand this result?':'Can we discuss this immunization?';
+        ask.setAttribute('aria-pressed','false');
+        ask.onclick=()=>{
+          const active=ask.getAttribute('aria-pressed')!=='true';
+          ask.setAttribute('aria-pressed',String(active));
+          ask.textContent=active?'✓ Added to My questions · Remove':'＋ Ask my healthcare team about this';
+          progress();
+        };
+        continue;
+      }
       const select=addNode(row,'select','');
       select.dataset.item=title+' — '+text;select.setAttribute('aria-label','Review '+text);
-      ['Not reviewed','Looks correct','Ask about this','May need updating'].forEach(v=>addNode(select,'option',v));
+      for(const [label,prompt] of [
+        ['Not reviewed',''],['Matches my understanding',''],
+        ['May need updating','Does this entry need updating?'],
+        ['I have a question','Can we discuss this entry?'],
+        ["I'm not sure what this means",'Can you explain what this means?']
+      ]) addNode(select,'option',label).dataset.prompt=prompt;
     }
   }
   function progress(){
-    const fields=[...el('lists').querySelectorAll('select')];
-    const reviewed=fields.filter(s=>s.selectedIndex>0).length;
-    const flagged=fields.filter(s=>s.selectedIndex>1).length;
-    el('progress').textContent=fields.length?reviewed+' of '+fields.length+' entries reviewed · '+flagged+' flagged for discussion':'';
+    const flagged=discussionItems().length;
+    el('progress').textContent='You have '+flagged+(flagged===1?' item':' items')+' to discuss with your healthcare team.';
     tabs[2].textContent='My questions'+(flagged?' ('+flagged+')':'');
   }
   el('lists').onchange=progress;
